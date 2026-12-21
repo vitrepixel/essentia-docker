@@ -29,6 +29,13 @@ Alternatively, use any base docker image with Python available and install our
 Each workflow run that publishes keeps only the current `nightly` and `nightly-tensorflow` images, plus the `nightly-<sha>` and
 `nightly-tensorflow-<sha>` tags that point at them. Images older than a day are deleted.
 
+To keep an older image, for a build that pins its digest, give it a tag starting with `keep-`. Cleanup never
+deletes a `keep-*` image or its platform images:
+
+    crane tag ghcr.io/vitrepixel/essentia@sha256:<index digest> keep-<name>
+
+When nothing pins the image any more, delete its version on the package's GitHub page.
+
 
 ## Usage examples
 
