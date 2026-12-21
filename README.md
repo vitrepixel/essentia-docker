@@ -13,10 +13,16 @@ support, on Ubuntu 26.04 LTS, for amd64 (Cloud Run) and arm64 (Apple silicon Mac
 `nightly` image, the v2.1_beta5 release, Python 2 and TensorFlow 1.15 are not built here.
 
 Alternatively, use any base docker image with Python available and install our
-[essentia-tensorflow](https://pypi.org/project/essentia-tensorflow/) python wheel (amd64 only), e.g.,
+[essentia-tensorflow](https://pypi.org/project/essentia-tensorflow/) python wheel (amd64 only, Python 3.14), e.g.,
 
-    FROM ubuntu:22.10
-    RUN pip install --no-cache-dir essentia-tensorflow
+    FROM ubuntu:26.04
+    RUN apt-get update \
+        && apt-get install -y --no-install-recommends python3-pip libatomic1 \
+        && rm -rf /var/lib/apt/lists/*
+    RUN pip install --no-cache-dir --break-system-packages essentia-tensorflow
+
+The wheel needs `libatomic1`, which the base image lacks. `--break-system-packages` is required because Ubuntu
+marks the system Python as externally managed.
 
 ### Retention
 
