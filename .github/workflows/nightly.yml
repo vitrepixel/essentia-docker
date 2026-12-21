@@ -159,6 +159,7 @@ jobs:
   # Retention: keep only the current nightly and nightly-tensorflow images (and their nightly*-<sha> tags,
   # which point at the same images). Everything else goes: older images, untagged leftovers, and staging
   # images from failed runs. Platform children of a kept image are protected, so live tags never break.
+  # keep-* tags are never deleted: a downstream build pinned to an older image tags it keep-<name> (README).
   cleanup:
     needs: merge
     if: ${{ !cancelled() && needs.merge.result != 'skipped' }}
@@ -169,7 +170,7 @@ jobs:
       - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: essentia
-          exclude-tags: nightly,nightly-tensorflow
+          exclude-tags: nightly,nightly-tensorflow,keep-*
           keep-n-tagged: 0
           delete-untagged: true
           # never touch this run's own pushes: the package list can lag behind the merge, and a new index's
