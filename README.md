@@ -34,7 +34,7 @@ deletes a `keep-*` image or its platform images:
 
     crane tag ghcr.io/vitrepixel/essentia@sha256:<index digest> keep-<name>
 
-Remove the tag when nothing pins the image any more, and the next run deletes it.
+When nothing pins the image any more, delete its version on the package's GitHub page.
 
 
 ## Usage examples
