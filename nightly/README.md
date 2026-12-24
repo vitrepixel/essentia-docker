@@ -10,13 +10,20 @@ CPU-only wheel) and links essentia against the C API inside it, so `import tenso
 The image can't use a GPU. Compilers and headers stay in the build stage, and matplotlib isn't installed, so
 `essentia.plotting` needs `pip install --break-system-packages matplotlib` first.
 
+Two limits when building on this image:
+
+- On amd64, pip doesn't count `tensorflow-cpu` as `tensorflow`. A package that requires `tensorflow` installs the
+  full wheel over it, which can break essentia. Install such a package with `--no-deps`.
+- It can't compile C++ code against essentia: TensorFlow's headers and `tensorflow.pc` are not in the image.
+
 `make nightly-tensorflow` builds it with the default TensorFlow version. To change the version, build with
 Docker directly; the wheel must exist for the image's Python:
 
     docker build -f nightly/Dockerfile.ubuntu26.04-nightly-tensorflow \
       --build-arg ESSENTIA_REF=<sha> --build-arg TENSORFLOW_VERSION=<version> .
 
-The workflow runs `test-tensorflow.py`, a MusiCNN prediction, on each arch before publishing.
+The workflow runs `test-tensorflow.py` on each arch before publishing: a MusiCNN prediction, the command-line
+extractor on an MP3, and loading the vamp plugin.
 
 `make nightly-tensorflow` looks up the current `master` commit and builds it. To build another ref, run
 `make nightly-tensorflow ESSENTIA_REF=<sha>`, or pass `--build-arg ESSENTIA_REF=<ref>` to `docker build`.
