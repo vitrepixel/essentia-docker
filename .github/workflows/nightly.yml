@@ -85,10 +85,30 @@ jobs:
       # staging tag carries the essentia commit and run id, so merge never mixes in a per-arch image from an
       # earlier run or from a "re-run all jobs" attempt that resolved a different commit
       STAGE: ${{ needs.resolve.outputs.image }}:nightly-tensorflow-${{ needs.resolve.outputs.short }}-run${{ github.run_id }}-${{ matrix.arch }}
+      MODEL_SHA256: cdea0722bcee7f731286843f2233e3aa69887bb5c3e2dce011eff55f38d04f3e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Smoke test model. essentia.upf.edu can stop answering, so it is used only when the cache is empty (GitHub drops
+      # a cache nothing used for 7 days). Both arches share one cache, saved before the build: if only one of them
+      # reaches the server, re-running the failed job finds the file.
+      - id: model
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: msd-musicnn-1.pb
+          key: msd-musicnn-1-${{ env.MODEL_SHA256 }}
+      - run: |
+          check() { echo "$MODEL_SHA256  msd-musicnn-1.pb" | sha256sum -c; }
+          check || {
+            curl -fsSL --retry 3 --retry-all-errors -o msd-musicnn-1.pb https://essentia.upf.edu/models/autotagging/msd/msd-musicnn-1.pb
+            check
+          }
+      - if: steps.model.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: msd-musicnn-1.pb
+          key: ${{ steps.model.outputs.cache-primary-key }}
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -110,10 +130,7 @@ jobs:
           pull: true
           load: true # pushed below, only after the smoke test passes
           tags: ${{ env.STAGE }}
-      - run: |
-          curl -fsSL --retry 3 --retry-all-errors -o msd-musicnn-1.pb https://essentia.upf.edu/models/autotagging/msd/msd-musicnn-1.pb
-          echo "cdea0722bcee7f731286843f2233e3aa69887bb5c3e2dce011eff55f38d04f3e  msd-musicnn-1.pb" | sha256sum -c
-          docker run --rm -v "$PWD:/t" "$STAGE" python3 /t/nightly/test-tensorflow.py /t/msd-musicnn-1.pb
+      - run: docker run --rm -v "$PWD:/t" "$STAGE" python3 /t/nightly/test-tensorflow.py /t/msd-musicnn-1.pb
       - run: docker push "$STAGE"
 
   merge:
