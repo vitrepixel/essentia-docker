@@ -6,7 +6,6 @@ import sys
 import numpy as np
 import tensorflow as tf  # imported first to catch symbol clashes with essentia's TF link
 import essentia.standard as es
-import matplotlib.pyplot  # noqa: F401  guards against the TF wheel pulling a numpy that breaks apt's matplotlib
 
 audio = np.random.default_rng(0).uniform(-1, 1, 16000 * 10).astype(np.float32)
 pred = es.TensorflowPredictMusiCNN(graphFilename=sys.argv[1])(audio)

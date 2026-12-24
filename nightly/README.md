@@ -5,8 +5,10 @@ LTS, with TensorFlow support. It can be updated at any time and is not guarantee
 
 The `nightly` GitHub Actions workflow builds it for amd64 and arm64 every Monday, or on demand from
 the Actions tab, and publishes `ghcr.io/<owner>/essentia:nightly-tensorflow` plus a `nightly-tensorflow-<sha>`
-tag. It installs the `tensorflow` pip wheel and links essentia against the C API inside
-it, so `import tensorflow` works in the same process. It is a much larger image.
+tag. It installs the TensorFlow pip wheel (`tensorflow-cpu` on amd64, `tensorflow` on arm64, which has no
+CPU-only wheel) and links essentia against the C API inside it, so `import tensorflow` works in the same process.
+The image can't use a GPU. Compilers and headers stay in the build stage, and matplotlib isn't installed, so
+`essentia.plotting` needs `pip install --break-system-packages matplotlib` first.
 
 `make nightly-tensorflow` builds it with the default TensorFlow version. To change the version, build with
 Docker directly; the wheel must exist for the image's Python:

@@ -1,48 +1,64 @@
-FROM ubuntu:26.04
+# Used by both stages below.
+ARG TENSORFLOW_VERSION=2.22.0
 
-ENV LANG C.UTF-8
+FROM ubuntu:26.04 AS runtime
+
+ENV LANG=C.UTF-8
 
 RUN apt-get update \
     && apt-get -y upgrade \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y \
-       python3-matplotlib python3-numpy python3-pip python3-six python3-yaml \
-       libfftw3-single3 libfftw3-double3 libyaml-0-2 libtag2 libsamplerate0 \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       ca-certificates python3-numpy python3-pip python3-six python3-yaml \
+       libfftw3-single3 libfftw3-double3 libyaml-0-2 libtag2 libsamplerate0 libatomic1 \
        libavcodec62 libavformat62 libavutil60 libswresample6 libchromaprint1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Essentia links against the C API inside the TensorFlow wheel, so `import tensorflow` works alongside it.
-ARG TENSORFLOW_VERSION=2.22.0
-RUN pip install --no-cache-dir --break-system-packages --root-user-action=ignore \
-       "tensorflow==${TENSORFLOW_VERSION}"
+# amd64: the CPU-only wheel, less than half the size. arm64 has no such wheel, and its `tensorflow` is already small.
+# The headers (320 MB) are only for building.
+ARG TENSORFLOW_VERSION
+RUN case "$(uname -m)" in x86_64) wheel=tensorflow-cpu ;; *) wheel=tensorflow ;; esac \
+    && echo "${wheel}==${TENSORFLOW_VERSION}" > /usr/local/share/tensorflow-wheel.txt \
+    && pip install --no-cache-dir --break-system-packages --root-user-action=ignore \
+       -r /usr/local/share/tensorflow-wheel.txt \
+    && rm -r "$(python3 -c 'import importlib.util as u; print(u.find_spec("tensorflow").submodule_search_locations[0])')/include"
+
+
+FROM runtime AS build
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       build-essential git pkg-config python3-dev python3-setuptools libeigen3-dev \
+       libfftw3-dev libavcodec-dev libavformat-dev libavutil-dev libswresample-dev \
+       libsamplerate0-dev libtag-dev libyaml-dev libchromaprint-dev
+
+# Install the wheel again: this brings the headers back.
+RUN pip install --no-cache-dir --break-system-packages --root-user-action=ignore --force-reinstall --no-deps \
+       -r /usr/local/share/tensorflow-wheel.txt
 
 # Essentia git ref to build. `make nightly-tensorflow` passes master's current SHA so the clone layer is never stale.
 ARG ESSENTIA_REF=master
+ARG TENSORFLOW_VERSION
 
 # essentia's setup_from_python.sh looks for tensorflow_core on any TF >= x.15, so write tensorflow.pc by hand.
 # The wheel exports the C API (TF_NewSession etc.) from libtensorflow_cc.so.2.
-RUN apt-get update \
-    && apt-get install -y build-essential git pkg-config python3-dev python3-setuptools libeigen3-dev \
-    libfftw3-dev libavcodec-dev libavformat-dev libavutil-dev libswresample-dev \
-    libsamplerate0-dev libtag-dev libyaml-dev libchromaprint-dev \
-    && TF_DIR="$(python3 -c 'import os, tensorflow; print(os.path.dirname(tensorflow.__file__))')" \
+RUN TF_DIR="$(python3 -c 'import importlib.util as u; print(u.find_spec("tensorflow").submodule_search_locations[0])')" \
     && mkdir -p /usr/local/lib/pkgconfig \
     && printf '%s\n' 'Name: tensorflow' 'Description: TensorFlow C API from the Python wheel' \
        "Version: ${TENSORFLOW_VERSION}" \
        "Libs: -L${TF_DIR} -Wl,-rpath,${TF_DIR} -l:libtensorflow_cc.so.2 -l:libtensorflow_framework.so.2" \
        "Cflags: -I${TF_DIR}/include" > /usr/local/lib/pkgconfig/tensorflow.pc \
-    && mkdir /essentia && cd /essentia && git clone https://github.com/MTG/essentia.git \
-    && cd /essentia/essentia && git checkout "${ESSENTIA_REF:?ESSENTIA_REF is empty}" \
+    && git clone https://github.com/MTG/essentia.git /src && cd /src \
+    && git checkout "${ESSENTIA_REF:?ESSENTIA_REF is empty}" \
     && python3 waf configure --with-python --with-examples --with-vamp --with-tensorflow \
-    && python3 waf && python3 waf install && ldconfig \
-    &&  apt-get remove -y build-essential git pkg-config libyaml-dev libfftw3-dev libavcodec-dev \
-        libavformat-dev libavutil-dev libswresample-dev python3-dev libsamplerate0-dev \
-        libtag-dev libeigen3-dev libchromaprint-dev \
-    && apt-get autoremove -y \
-    && apt-get clean -y \
-    && rm -rf /var/lib/apt/lists/* \
-    && cd / && rm -rf /essentia/essentia
+    && python3 waf && python3 waf install --destdir=/out
 
 
-ENV PYTHONPATH /usr/local/lib/python3/dist-packages
+FROM runtime
+
+COPY --from=build /out/ /
+RUN ldconfig
+
+ENV PYTHONPATH=/usr/local/lib/python3/dist-packages
 
 WORKDIR /essentia
